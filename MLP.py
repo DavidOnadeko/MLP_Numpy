@@ -16,7 +16,7 @@ Y_test = np.eye(10)[item]
 
 LEARNING_RATE = 0.1
 NUM_EPOCHS = 50
-BATCH_SIZE = 64
+BATCH_SIZE = 300
 MAX_MAG = 1
 '''
 y.T = x.TW + b
@@ -208,7 +208,7 @@ model = Model(layers)
 
 model.train(TRAIN)
 
-print(model.test(X_test, Y_test))
+# print(model.test(X_test, Y_test))
 
 X_train = TRAIN[:,1:] > TRAIN[:,1:].mean()
 item = (TRAIN[:,0:1].transpose()).tolist()[0]
