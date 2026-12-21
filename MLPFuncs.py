@@ -11,160 +11,128 @@ class DenseLayer:
         self.W = (np.random.rand(input_dim, output_dim) - .5) * 2
         self.b = (np.random.rand(1, output_dim) - .5) * 2
         self.grad = 0
-        self.learning_rate = 0.1
+        self.lr = 0.1
+        self.MaxGradMag = 1
     def forward(self, input):
-        # print('''DENSE''')
-        # print(input)
-        # inputmax = max(input.max(), abs(input.min()))
-
-        # # print("DenseLayer Max Input: ", inputmax)
-
-        # input = input/inputmax
-
         output = input @ self.W + self.b
+        # print(input)
         self.grad = input.mean(axis = 0, keepdims = True)
-        # print(output)
         return output
     def backward(self, input_grad):
-        # print(f"""
-        # input_grad: {input_grad.shape}
-        # self.grad: {self.grad.shape}
-        # self.W: {self.W.shape}
-        # """)
-
         derr_W = self.grad.T @ input_grad
         derr_b = input_grad
         derr_x = input_grad @ self.W.T
+        if self.MaxGradMag != None:
+            if np.linalg.norm(derr_W) >  self.MaxGradMag:
+                derr_W =  self.MaxGradMag * derr_W/np.linalg.norm(derr_W)
+            if np.linalg.norm(derr_b) >  self.MaxGradMag:
+                derr_b =  self.MaxGradMag * derr_b/np.linalg.norm(derr_b)
 
-        if np.linalg.norm(derr_W) > MAX_MAG:
-            derr_W = MAX_MAG * derr_W/np.linalg.norm(derr_W)
-        if np.linalg.norm(derr_b) > MAX_MAG:
-            derr_b = MAX_MAG * derr_b/np.linalg.norm(derr_b)
-
-        # print(f"""
-        # derr_W: {derr_W.shape}
-        # derr_b: {derr_b.shape}
-        # derr_input: {derr_x.shape}
-        # # """)
-        self.W -= derr_W * self.learning_rate
-        self.b -= derr_b * self.learning_rate
+        self.W -= derr_W * self.lr
+        self.b -= derr_b * self.lr
         return derr_x
 
 class ReLU:
     def __init__(self):
         self.grad = 0
     def forward(self, input):
-        # print('RELU')
-        # print(input)
-        # inputmax = max(input.max(), abs(input.min()))
-
-        # print("DenseLayer Max Input: ", inputmax)
-
-        # input = input/inputmax
         output = np.maximum(np.zeros(input.shape), input)
         self.grad = (input > np.zeros(input.shape)).mean(axis = 0, keepdims = True)
-        # print(output)
         return output
     def backward(self, input_grad):
-        # print(f"""
-        # input_grad: {input_grad.shape}
-        # self.grad: {self.grad.shape}
-        # """)
         derr_x = input_grad * self.grad
         return derr_x
 
-class Softmax:
+class CrossEntropySoftmax:
     def __init__(self):
         self.grad = 0
     def forward(self, input):
-        # print('''SOFTMAX''')
-        # inputmax = max(input.max(), abs(input.min()))
-
-        # print("Softmax Max Input: ", inputmax)ß
-
-        # input = input/inputmax
         try:
+            input = input - np.max(input, axis = 1, keepdims = True)
             output = np.exp(input)/(np.exp(input).sum(axis = 1, keepdims = True))
-        except:
+        except Exception as e:
             print (input)
-        # print('sof output', output)
-
-
-        # print(f"""
-        #         np.exp(input).sum(axis = 1, keepdims = True): {np.exp(input).sum(axis = 1, keepdims = True).shape}
-        #         np.ones((1, input.shape[1])): {np.ones((1, input.shape[1]))}
-        #         self.grad: {self.grad.shape}
-        #         """)
-        self.grad = 1
+            print(e)
+            print(np.exp(input).sum(axis = 1, keepdims = True))
+        # self.grad = 1
         return output
-    def backward(self,input_grad):
-        # print(f"""
-        # input_grad: {input_grad.shape}
-        # self.grad: {self.grad.shape}
-        # """)
-        derr_input = input_grad * self.grad
-        return derr_input
+    def loss(self, y_hat, y):
+        loss = -(np.log(y_hat + 1e-8) * y).sum(axis = 1, keepdims = True).mean(axis = 0, keepdims = True).item()
+        self.grad = (y_hat - y).mean(axis = 0, keepdims = True)
+        return loss
+    # def backward(self,input_grad):
+    #     derr_input = input_grad * self.grad
+    #     return self.grad
 
 class Model:
-    def __init__(self, layers, lr, ):
+    def __init__(self, layers):
         self.layers = layers
         self.loss = np.inf
         self.y_hat = np.array([])
         self.choices = np.array([])
-        self.lr = lr
-        for layer in self.layers:
-            if type(layer == DenseLayer):
-                layer.learning_rate = lr
     def forward(self, input):
         x = input
         for layer in self.layers:
             x = layer.forward(x)
         self.y_hat = x
-
-        # print(x)
         vals = np.argmax(x, axis = 1)
-        # print(vals)
+        self.choices = np.eye(len(x[0]))[vals]
 
-        self.choices = np.eye(10)[vals]
-        # print(self.y_hat)
     def backwards(self, y):
-        # print(self.y_hat)
-        self.loss = -(np.log(self.y_hat + 1e-8) * y).sum(axis = 1, keepdims = True).mean(axis = 0, keepdims = True).item()
-        grad = (self.y_hat - y).mean(axis = 0, keepdims = True)
-        for layer in reversed(self.layers):
-            # print(type(layer))
+        loss_layer = self.layers[-1]
+        assert type(loss_layer) == CrossEntropySoftmax, 'No Loss Layer'
+        self.loss = loss_layer.loss(self.y_hat, y)
+        grad = loss_layer.grad
+
+        for layer in reversed(self.layers[:-1]):
             grad = layer.backward(grad)
-    def train(self, TRAIN, num_epochs = 20, batch_size = 32):
+
+    # def train(self, TRAIN, num_epochs = 20, batch_size = 32):
+    def train(self, X, y, lr = 0.1, num_epochs = 20, batch_size = 32, stochastic = True, onehot = True, plot = True, verbose = False , **kwargs):
         LOSS = []
+
+        ## Passing training parametes to MLP
+        for layer in self.layers:
+            if type(layer == DenseLayer):
+                layer.lr = lr
+                if 'MaxGradMag' in kwargs.keys():
+                    layer.MaxGradMag = kwargs['MaxGradMag']
+
+
         for epoch in range(num_epochs):
-            np.random.shuffle(TRAIN)
+
+            assert len(X) == len(y), "Input and output must have the same number of elements"
+            # Boolean Check
+            if y.dtype == bool:
+                y = y.astype(int)
+            if stochastic:
+                shuffled_indicies = np.random.permutation(len(X))
+                X_train = X[shuffled_indicies]
+                y_train = y[shuffled_indicies]
+            if onehot:
+                y_train.reshape((len(y_train), 1))
+                item = y_train.transpose()[0]
+                # print(np.max(y_train) + 1)
+                y_train = np.eye(np.max(y_train)+1)[item]
+
             start_index = 0
-            for batch in range(int(np.ceil(len(TRAIN)/batch_size))):
-                # print(batch)
-                if (start_index + batch_size > len(TRAIN)):
-                    # X_train = TRAIN[start_index:,1:] / 255.
-                    # X_train = TRAIN[start_index:,1:] / 255.
-                    X_train = TRAIN[start_index:,1:] > TRAIN[start_index:,1:].mean()
-                    item = (TRAIN[start_index:,0:1].transpose()).tolist()[0]
-                    item = [int(i) for i in item]
-                    Y_train = np.eye(10)[item]
+            for batch in range(int(np.ceil(len(X_train)/batch_size))):
+                if (start_index + batch_size > len(X_train)):
+                    X_batch = X_train[start_index:]
+                    y_batch = y_train[start_index:]
                 else:
-                    # X_train = TRAIN[start_index:start_index+batch_size,1:] / 255.
-                    # X_train = TRAIN[start_index:,1:] > TRAIN[start_index:,1:].mean()
-                    X_train = TRAIN[start_index:start_index+batch_size,1:] > TRAIN[start_index:start_index+batch_size,1:].mean()
-                    # X_train = TRAIN[start_index:start_index+batch_size,1:]
-                    item = (TRAIN[start_index:start_index+batch_size,0:1].transpose()).tolist()[0]
-                    item = [int(i) for i in item]
-                    Y_train = np.eye(10)[item]
-                self.forward(X_train)
-                self.backwards(Y_train)
-                # if batch == 10:
-                #     return
-            print ('Loss: ', self.loss)
+                    X_batch = X_train[start_index:start_index+batch_size]
+                    y_batch = y_train[start_index:start_index+batch_size]
+                self.forward(X_batch)
+                self.backwards(y_batch)
+            if verbose:
+                print (f"Epoch {epoch} loss: {self.loss}")
             LOSS.append(float(self.loss))
-        plt.plot(range(len(LOSS)), LOSS)
-        plt.show()
-                # break
+        if plot:
+            fig = plt.figure()
+            plt.plot(range(len(LOSS)), LOSS)
+            return fig
+
     def test(self, X, Y):
         correct = 0
         self.forward(X)
