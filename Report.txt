@@ -1,0 +1,84 @@
+Problems:
+
+-getting network to work, first start with making the individual layers and then doing gradient calculations. Methodology
+for this is to make each layer take in an input, change it, and then return an output for the next layer
+in the same way, when back proping each layer takes in the gradient of the layer after it wrt to its output, calculates the gradient wrt to its changes
+and updates the parameters that cause these changes, and then outputs the gradient wrt to its input to the layer prior to it.
+
+Forward prop: input = output of previous layer, params = W,b output = F(W,b,input), no changes made to params
+
+Representing the backprop as a forward prop, the input = derr/doutput, params = doutput/dinput, output = derr/dinput, change process by derr/dweight = input * doutput/dweight
+
+in general the process is doutput/dprocess
+
+self.grad = doutput/dprocess = doutput/dweight for
+
+Representing the backprop as a forward prop, the input = derr/doutput, params = doutput/dinput, output = derr/dinput, change weight by derr/dweight = input * doutput/dweight
+
+in general the process is doutput/dprocess
+is multiplied by the layers params and outputs To do this each layer keeps its self grad which is in a sence its
+
+I tested the model on data to work out bugs in my code, implementing SGD with random batching in the process.
+Getting the dimensions was a bit challenging but I think following this model helps conceptualize what they should be and you can kinda work backwards
+
+
+When coding the loss for the output classifier, I struggled with the math a bit mosltly because i broke the steps down into cross entropy and then softmax,
+i wasnt able to get the model mostly to work (dimensional mismatch) so I kinda just forced the dimensions to get it to work which brough be a bunch of overflow warnings
+in my softmax function since the inputs were becoming very large so when e was raised to it became too large. After trying somethings like dividing the inputs my their
+maximum element I eventually looked back at my grad calculations and with the help of the internet, realized i had some oversights when calculating and my "fix" was not a fix.
+
+I tried to correct the gradients for the cross entropy and softmax individually, but eventually i settled on combining the two steps (which makes sense since they are often paired),
+because the derivations i found on the internet showed that the products of the cross_entropy and softmax gradients has a lot of convienient cancellations which produces
+a very simple gradient, and so I combined the two steps into one layer and used the simpler gradient equation.
+
+Although that brought me more confidence that the gradient calculations worked. I discovered that i was still getting overflows in my softmax function.
+
+I tried a few things to remedy this.
+- Dividing the inputs by their magnitudes which didnt help much.
+- Gradient clipping
+- Messing with the initialization of the weights and biases which didnt really have much effect
+
+My first successful change was actually something I had seen previously which figuring out the proper gradient calculations and thought i fixed but overlooked and that
+was that i had the signs flipped in the grad (had y - yhat instead of yhat - y). This was causing the values to diverge instead of converge which contributed to the values
+blowing up in the network. This fix improved the issue, but I was still having overflow so I went back to my previous solutions.
+
+- Dividing the inputs by their magnitudes which didnt help much.
+- Gradient clipping
+- Messing with the initialization of the weights and biases which didnt really have much effect
+
+These fixed the problem in shallow networks, gradient clipping was a very helpful addition, and also helped greatly with noise in the output, so I kept this as it is
+a generally helpful modification to the network. Though I saw improvements I still would get overflows often in deeper networks, and had a very noisy loss curve.
+
+Quick note: The noisy loss curve issue ended up being a bug in my code that returned only the loss of the last batch and not the expected loss over the whole epoch (risk). This bug wasnt actually effecting
+anything under the hood just made my plots very noisy and I didnt discover this bug into much much later. Its a relatively inconsequential bug but it gave me enough
+grief that i felt it should be mentioned.
+
+
+Now that I was able to run forward passes consistently in shallow networks, I was able to notice a similar issue would also come up around the log in the cross entropy calculation,
+and so i added a small number to yhat when taking the log to prevent the log from going to infinity if yhat was too small. This also from my reasearch on the issue and looking at how others had implemented
+them.
+
+I was able to observe convergence on the loss when classifying digits on these networks, but got poor accuracy which i attributed to the model being poorly equipped to solve this task.
+
+In the back of my mind tho I wondered about what problem was causing these overflows, and if this was contributing to the poor accuracy.
+
+To figure this out i used another dataset that I thought may be better, a cancerous tumor classification data set, and tried that. As i tested this, I iteratively improved my model code and
+worked to fix the overflow issues I was seeing. I went online searching for the cause of this and eventually found a solution that would essentially stop this problem entirely.
+
+Apparently softmax has the property that softmax(x) = softmax(x + c) for some constant c. Thus the solution, and one that i would learn is fairly common in implementation, is not to divide, but
+to subtract the largest element in the input from the input, preserving the softmax value while ensuring you had a denominator of atleast 1 (since subtracting the value of the largest element
+makes the largest element in the new vector = 0 and e^0 == 1) and making the largest numerator in the sum 1 for the same reason. This prevents overflow while maintatining a fairly stable denominator
+magnitude. It is possible for many values to be rounded to 0 due to this but this isnt really an issue.
+
+Once I implemented this change I was able to get my model running and it was converging well. I was getting above 50% accuracy on the binary tumor classification task
+which showed to me that the model was atleast learning something. I tested the new and improved model on the digit classification but the accuracy was still poor so i attributed
+it to the network being poorly equipped for Digit classification.
+
+I thought about the accuracy i was getting on the tumors,if i guessed ine type always i would get 50% right? well thats only if the distribution of the tumor types was perfectly uniform. When I
+looked at the distribution, I found the percentage of benign tumors was almost exactly the same as my model accuracy. This was too much of a coincidence and this behavior would be seen if
+the model was always predicting one type of tumor. Doing analysis on the predicted inputs, I found this is exactly what it was doing, and this made me rethink about the 10% accuracy i was getting on
+the digit classification task. In an even distribution of 10 digits like the dataset was, always predicting one digit would also give you 10% accuracy. I discovered that it seems like im getting
+stich in some local optimum and attempted to solve this issue. I implemented dropout which usually improves generalibility and i wondered if this could help. Implementing this helped with convergence,
+but didnt fix the problem of always predicting one number.
+
+Im currently trying momentum and different learning schedules to see if that fixes the issue.

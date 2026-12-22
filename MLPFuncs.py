@@ -71,7 +71,10 @@ class CrossEntropySoftmax:
             print(np.exp(input).sum(axis = 1, keepdims = True))
         return output
     def loss(self, y_hat, y):
+        print(len(y))
         loss = -(np.log(y_hat + 1e-8) * y).sum(axis = 1, keepdims = True).sum(axis = 0, keepdims = True).item()
+        print("y_hat: ", y_hat[0])
+        print("y: ", y[0])
         self.grad = (y_hat - y).mean(axis = 0, keepdims = True)
         return loss
 
@@ -105,7 +108,7 @@ class Model:
 
 
     # def train(self, TRAIN, num_epochs = 20, batch_size = 32):
-    def train(self, X, y, lr = 0.1, num_epochs = 20, batch_size = 32, stochastic = True, onehot = True, plot = True, verbose = False , **kwargs):
+    def train(self, X, y, lr = 0.1, num_epochs = 20, batch_size = 32, stochastic = True, onehot = True, plot = True, verbose = False , scheduler = lambda lr,epoch: lr/(1+epoch),**kwargs):
         """
             kwargs: MaxGradMag, used for gradient clipping, set to None if you dont want any clipping. The default
             is a magnitude of 1.
@@ -122,6 +125,13 @@ class Model:
 
 
         for epoch in range(num_epochs):
+
+            for layer in self.layers:
+                if type(layer == DenseLayer):
+                    new_lr = scheduler(lr, epoch)
+                    layer.lr = new_lr
+            # print("learning_rate: ",new_lr)
+
             total_loss = 0
             assert len(X) == len(y), "Input and output must have the same number of elements"
             # Boolean Check
