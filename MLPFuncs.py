@@ -41,6 +41,22 @@ class ReLU:
         derr_x = input_grad * self.grad
         return derr_x
 
+class DropOut:
+    def __init__(self, rate):
+        self.rate = rate
+    def forward(self, input):
+        # print(input)
+
+        samples = np.random.choice(len(input[0]), int(len(input[0])*self.rate), replace = False)
+        # print(samples)
+        output = input
+        output[:, samples] = 0
+
+        # print(output)
+        return output
+    def backward(self, input_grad):
+        return input_grad
+
 
 class CrossEntropySoftmax:
     def __init__(self):
@@ -144,13 +160,13 @@ class Model:
             plt.plot(range(len(LOSS)), LOSS)
             return fig
 
-    def test(self, X, y, onehot = True, num=2):
+    def test(self, X, y, onehot = True, num_classes=2):
         if y.dtype == bool:
             y = y.astype(int)
         if onehot:
             y.reshape((len(y), 1))
             item = y.transpose()[0]
-            y = np.eye(len(self.choices[0]))[item]
+            y = np.eye(num_classes)[item]
         correct = 0
         self.forward(X)
         for i in range(len(y)):
