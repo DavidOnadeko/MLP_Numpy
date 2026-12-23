@@ -15,11 +15,12 @@ class DenseLayer:
         self.MaxGradMag = 1
     def forward(self, input):
         output = input @ self.W + self.b
-        self.grad = input.mean(axis = 0, keepdims = True)
+        # self.grad = input.mean(axis = 0, keepdims = True)
+        self.grad = input
         return output
     def backward(self, input_grad):
         derr_W = self.grad.T @ input_grad
-        derr_b = input_grad
+        derr_b = input_grad.mean(axis = 0, keepdims = True)
         derr_x = input_grad @ self.W.T
         if self.MaxGradMag != None:
             if np.linalg.norm(derr_W) >  self.MaxGradMag:
@@ -35,7 +36,8 @@ class ReLU:
         self.grad = 0
     def forward(self, input):
         output = np.maximum(np.zeros(input.shape), input)
-        self.grad = (input > np.zeros(input.shape)).mean(axis = 0, keepdims = True)
+        # self.grad = (input > np.zeros(input.shape)).mean(axis = 0, keepdims = True)
+        self.grad = (input > np.zeros(input.shape))
         return output
     def backward(self, input_grad):
         derr_x = input_grad * self.grad
@@ -44,8 +46,11 @@ class ReLU:
 class DropOut:
     def __init__(self, rate):
         self.rate = rate
+        self.testing = False
     def forward(self, input):
         # print(input)
+        if self.testing:
+            return input
 
         samples = np.random.choice(len(input[0]), int(len(input[0])*self.rate), replace = False)
         # print(samples)
@@ -71,11 +76,12 @@ class CrossEntropySoftmax:
             print(np.exp(input).sum(axis = 1, keepdims = True))
         return output
     def loss(self, y_hat, y):
-        print(len(y))
+        # print(len(y))
         loss = -(np.log(y_hat + 1e-8) * y).sum(axis = 1, keepdims = True).sum(axis = 0, keepdims = True).item()
-        print("y_hat: ", y_hat[0])
-        print("y: ", y[0])
-        self.grad = (y_hat - y).mean(axis = 0, keepdims = True)
+        # print("y_hat: ", y_hat[0])
+        # print("y: ", y[0])
+        # self.grad = (y_hat - y).mean(axis = 0, keepdims = True)
+        self.grad = (y_hat - y)
         return loss
 
 class Model:
@@ -108,7 +114,7 @@ class Model:
 
 
     # def train(self, TRAIN, num_epochs = 20, batch_size = 32):
-    def train(self, X, y, lr = 0.1, num_epochs = 20, batch_size = 32, stochastic = True, onehot = True, plot = True, verbose = False , scheduler = lambda lr,epoch: lr/(1+epoch),**kwargs):
+    def train(self, X, y, lr = 0.1, num_epochs = 20, batch_size = 32, stochastic = True, onehot = True, plot = True, verbose = False , scheduler = lambda lr,epoch: lr,**kwargs):
         """
             kwargs: MaxGradMag, used for gradient clipping, set to None if you dont want any clipping. The default
             is a magnitude of 1.
@@ -123,12 +129,15 @@ class Model:
                 if 'MaxGradMag' in kwargs.keys():
                     layer.MaxGradMag = kwargs['MaxGradMag']
 
+            if type(layer == DropOut):
+                layer.testing = False
+
 
         for epoch in range(num_epochs):
 
             for layer in self.layers:
                 if type(layer == DenseLayer):
-                    new_lr = scheduler(lr, epoch)
+                    new_lr = scheduler(layer.lr, epoch)
                     layer.lr = new_lr
             # print("learning_rate: ",new_lr)
 
@@ -171,6 +180,10 @@ class Model:
             return fig
 
     def test(self, X, y, onehot = True, num_classes=2):
+        for layer in self.layers:
+            if type(layer == DropOut):
+                layer.testing = True
+
         if y.dtype == bool:
             y = y.astype(int)
         if onehot:

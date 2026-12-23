@@ -82,3 +82,8 @@ stich in some local optimum and attempted to solve this issue. I implemented dro
 but didnt fix the problem of always predicting one number.
 
 Im currently trying momentum and different learning schedules to see if that fixes the issue.
+
+I tinkered with learning schedules byt no dice. Went online to see if people had similar problems but i found no simple fix just general advice on how to debug. Ended up realising that i shouldnt take the
+mean of the gradients like I was doing mean of gradients when ever it was batched due to issues i had previously when trying to figure out the dimensions, probably because i was thinking of making the shape match b
+which doesnt track since x is already batche, so i only took the mean of the input when updating b but not for any other grads. This fix in conjunction with the grad clipping, SGD, and a good learning rate was able to
+accurately predict tumors up to 90%, and able to classify digits up to 80 with a very large model(hidden size 500).
