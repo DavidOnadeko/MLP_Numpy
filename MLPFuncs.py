@@ -15,7 +15,6 @@ class DenseLayer:
         self.MaxGradMag = 1
     def forward(self, input):
         output = input @ self.W + self.b
-        # self.grad = input.mean(axis = 0, keepdims = True)
         self.grad = input
         return output
     def backward(self, input_grad):
@@ -36,7 +35,6 @@ class ReLU:
         self.grad = 0
     def forward(self, input):
         output = np.maximum(np.zeros(input.shape), input)
-        # self.grad = (input > np.zeros(input.shape)).mean(axis = 0, keepdims = True)
         self.grad = (input > np.zeros(input.shape))
         return output
     def backward(self, input_grad):
@@ -48,16 +46,11 @@ class DropOut:
         self.rate = rate
         self.testing = False
     def forward(self, input):
-        # print(input)
         if self.testing:
             return input
-
         samples = np.random.choice(len(input[0]), int(len(input[0])*self.rate), replace = False)
-        # print(samples)
         output = input
         output[:, samples] = 0
-
-        # print(output)
         return output
     def backward(self, input_grad):
         return input_grad
@@ -76,11 +69,7 @@ class CrossEntropySoftmax:
             print(np.exp(input).sum(axis = 1, keepdims = True))
         return output
     def loss(self, y_hat, y):
-        # print(len(y))
         loss = -(np.log(y_hat + 1e-8) * y).sum(axis = 1, keepdims = True).sum(axis = 0, keepdims = True).item()
-        # print("y_hat: ", y_hat[0])
-        # print("y: ", y[0])
-        # self.grad = (y_hat - y).mean(axis = 0, keepdims = True)
         self.grad = (y_hat - y)
         return loss
 
@@ -139,7 +128,6 @@ class Model:
                 if type(layer == DenseLayer):
                     new_lr = scheduler(layer.lr, epoch)
                     layer.lr = new_lr
-            # print("learning_rate: ",new_lr)
 
             total_loss = 0
             assert len(X) == len(y), "Input and output must have the same number of elements"
